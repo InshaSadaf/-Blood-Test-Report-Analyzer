@@ -12,6 +12,7 @@ from typing import Optional
 import pdfplumber
 
 from flagging import judge, parse_reference, parse_value
+from patterns import Pattern, find_patterns
 from urgent import UrgentWarning, find_urgent
 
 ROW_TOLERANCE = 3     # points: words this close vertically share a row
@@ -58,6 +59,7 @@ class Report:
     age: Optional[int] = None
     sex: Optional[str] = None
     results: list[TestResult] = field(default_factory=list)
+    patterns: list[Pattern] = field(default_factory=list)
     urgent: list[UrgentWarning] = field(default_factory=list)
     urgent_unchecked: list[str] = field(default_factory=list)  # e.g. the unit was not recognised
 
@@ -207,5 +209,6 @@ def parse_report(data: bytes) -> Report:
     for r in report.results:
         verdict = judge(r.name, r.value, r.reference, r.lab_flag, report.age, report.sex)
         r.status, r.category, r.note = verdict.status, verdict.category, verdict.note
+    report.patterns = find_patterns(report.results)
     report.urgent, report.urgent_unchecked = find_urgent(report.results, report.age)
     return report

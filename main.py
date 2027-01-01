@@ -36,6 +36,12 @@ def describe_urgent(report: Report) -> str:
     return "\n".join(f"- {w.test}: {w.value} {w.unit}. {w.reason} {w.action}" for w in report.urgent) or "None"
 
 
+def describe_patterns(report: Report) -> str:
+    return "\n".join(
+        f"- {p.title}. Based on: {'; '.join(p.evidence)}. {p.meaning} {' '.join(p.cautions)} Next step: {p.next_step} "
+        f"(Source: {p.source}, {p.source_url})" for p in report.patterns) or "None"
+
+
 def run_crew(query: str, report: Report) -> dict[str, str]:
     """Return each agent's answer, keyed by section."""
     from crewai import Crew, Process  # slow to import, so the API can start without it
@@ -53,6 +59,7 @@ def run_crew(query: str, report: Report) -> dict[str, str]:
         "patient": f"age {report.age or 'unknown'}, sex {report.sex or 'unknown'}",
         "results": describe_results(report),
         "urgent": describe_urgent(report),
+        "patterns": describe_patterns(report),
     })
     return {section: task.raw for section, task in zip(tasks, output.tasks_output)}
 

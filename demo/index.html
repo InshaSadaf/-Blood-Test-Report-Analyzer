@@ -37,6 +37,8 @@ small { display:block; color:var(--muted); font-weight:400; }
 .urgent.soon { border-color:var(--other); }
 .urgent h3 { margin:0 0 8px; font-size:1.1rem; color:var(--high); } .urgent.soon h3 { color:var(--other); }
 .urgent ul { margin:0 0 12px; padding-left:20px; } .urgent li { margin-bottom:6px; } .urgent p { margin:0; font-weight:600; }
+.pattern { margin:0 0 12px; padding:16px 20px; background:var(--card); border:1px solid var(--line); border-radius:10px; }
+.pattern h3 { margin:0 0 8px; font-size:1.05rem; } .pattern ul { margin:0 0 12px; padding-left:20px; } .pattern p:last-child { margin:0; }
 .scale { position:relative; width:120px; height:8px; margin-top:8px; border-radius:4px; background:linear-gradient(90deg,var(--line) 25%,var(--band) 25% 75%,var(--line) 75%); }
 .scale i { position:absolute; top:-3px; width:4px; height:14px; margin-left:-2px; border-radius:2px; background:currentColor; }
 footer { margin-top:40px; padding-top:16px; border-top:1px solid var(--line); font-size:.92rem; }
@@ -64,6 +66,7 @@ footer { margin-top:40px; padding-top:16px; border-top:1px solid var(--line); fo
     <div id="urgent" role="alert"></div>
     <h2 id="headline" tabindex="-1"></h2>
     <p id="patient" class="muted"></p>
+    <div id="patterns"></div>
     <div id="tables"></div>
   </section>
 
@@ -138,11 +141,25 @@ function warn(title, warnings, cls) {
   $("urgent").append(box);
 }
 
+function pattern(p) {
+  const box = el("article", "", "pattern"), list = el("ul"), source = el("p", "Source: ", "muted"), link = el("a", p.source);
+  p.evidence.forEach((e) => list.append(el("li", e)));
+  box.append(el("h3", p.title), list, el("p", p.meaning));
+  p.cautions.forEach((c) => box.append(el("p", c, "muted")));
+  const next = el("p");
+  next.append(el("strong", "Next step: "), p.next_step);
+  link.href = p.source_url;
+  source.append(link);
+  box.append(next, source);
+  return box;
+}
+
 function show(report) {
   const of = (...s) => report.results.filter((r) => s.includes(r.status));
   const flagged = of("high", "low", "abnormal");
   $("tables").replaceChildren();
   $("urgent").replaceChildren();
+  $("patterns").replaceChildren();
   $("output").hidden = false;
   warn("Get medical help now", report.urgent.filter((w) => w.level === "now"), "now");
   warn("Contact a doctor within 24 hours", report.urgent.filter((w) => w.level !== "now"), "soon");
@@ -153,6 +170,9 @@ function show(report) {
     ? `${flagged.length} of ${report.results.length} results are outside the printed range`
     : `None of the ${report.results.length} results were flagged`;
   $("patient").textContent = [report.age !== null && `Age ${report.age}`, report.sex].filter(Boolean).join(", ");
+  if (report.patterns.length) {
+    $("patterns").append(el("h2", "Results that belong together"), ...report.patterns.map(pattern));
+  }
   table("Outside the range", flagged);
   table("Not assessed", of("unknown"));
   table("Within the range", of("normal"));

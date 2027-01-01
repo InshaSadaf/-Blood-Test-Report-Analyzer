@@ -15,7 +15,8 @@ The demo runs the real parser in your browser, so your report never leaves your 
 1. `report_parser.py` reads each table cell by its position on the page, and rejects files that are not blood reports.
 2. `flagging.py` compares each value with the range printed on the report. If it cannot tell, the status is `unknown`, never a guess.
 3. `urgent.py` checks for dangerous values, using limits from the [Royal College of Pathologists (G158, May 2026)](https://www.rcpath.org/asset/BB86B370-1545-4C5A-B5826A2C431934F5/).
-4. Three CrewAI agents explain the results and suggest food and activity. They receive the results, age and sex, but not the patient's name, lab number or doctor. If anything is urgent, food and activity advice is skipped.
+4. `patterns.py` reads related results together, such as HbA1c with fasting glucose. Every rule cites an NIDDK or MedlinePlus page.
+5. Three CrewAI agents explain the results and suggest food and activity. They receive the results, age and sex, but not the patient's name, lab number or doctor. If anything is urgent, food and activity advice is skipped.
 
 If the AI is unavailable or no key is set, you still get the flagged results.
 
@@ -41,6 +42,7 @@ Add your model and API key to `.env`, then open http://127.0.0.1:8000/docs to up
 |---|---|
 | `summary` | Number of results per status |
 | `results` | Each test's value, unit, range, page, and status: `normal`, `low`, `high`, `abnormal` or `unknown` |
+| `patterns` | Related results read together, each with its `evidence`, `meaning`, `cautions`, `next_step` and `source` |
 | `urgent` | Dangerous results, each with a `level` (`now` or `within_24_hours`), `reason` and `action` |
 | `urgent_unchecked` | Tests that could not be checked for urgent levels, such as when the unit is not recognised |
 | `analysis` | `explanation`, `nutrition` and `exercise` text (only `explanation` if anything is urgent), or `null` if the AI failed |
@@ -72,7 +74,8 @@ git push origin HEAD:gh-pages
 - Urgent warnings cover about 25 common tests and are written for adults, with child limits for only four of them. No warning does not mean a report is safe.
 - Calcium is checked as printed, without adjusting for albumin.
 - Scanned or photographed reports are not supported.
-- Ranges are the ones printed on the report; related results are not yet interpreted together in code.
+- Ranges are the ones printed on the report, except for blood sugar and eGFR patterns, which use NIDDK ranges.
+- Related results cover six groups: blood sugar, kidney, thyroid, B12/folate, iron, and ALP with GGT. They describe what results may mean and are not a diagnosis.
 
 ## Contributors
 

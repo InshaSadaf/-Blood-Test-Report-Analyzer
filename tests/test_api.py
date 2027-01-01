@@ -38,6 +38,7 @@ def test_returns_results_and_every_section(monkeypatch):
     body = post(REPORT).json()
     assert body["analysis"] == sections
     assert body["summary"] == {"normal": 47, "low": 5, "high": 2, "unknown": 3}
+    assert len(body["patterns"]) == 2 and all(p["source_url"] for p in body["patterns"])
     assert len(body["results"]) == 57 and body["warning"] is None and body["disclaimer"]
 
 

@@ -30,7 +30,7 @@ def analyse(data):
 
 async function start() {
   const py = await loadPyodide({ indexURL: PYODIDE });
-  for (const name of ["flagging.py", "urgent.py", "report_parser.py"]) {
+  for (const name of ["flagging.py", "urgent.py", "patterns.py", "report_parser.py"]) {
     const response = await fetch("../" + name);
     if (!response.ok) throw new Error("Could not load " + name);
     py.FS.writeFile("/home/pyodide/" + name, await response.text());
