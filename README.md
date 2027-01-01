@@ -2,6 +2,10 @@
 
 Upload a blood report PDF and get every result extracted, marked low / normal / high, and explained in plain language.
 
+### ▶️ [Try the live demo](https://inshasadaf.github.io/-Blood-Test-Report-Analyzer/demo/)
+
+The demo runs the real parser in your browser, so your report never leaves your device. It shows the flagged results; AI explanations need the full app.
+
 **Code decides what is abnormal. The AI only explains it.**
 
 > Educational use only. This is not a diagnosis and does not replace a doctor.
@@ -50,6 +54,14 @@ pytest
 ```
 
 The tests check both sample reports in `data/` and need no API key.
+
+## Update the demo
+
+The demo in `demo/` is served by GitHub Pages from the `gh-pages` branch. To publish the current commit:
+
+```bash
+git push origin HEAD:gh-pages
+```
 
 ## Current limits
 
