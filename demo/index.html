@@ -36,7 +36,7 @@ small { display:block; color:var(--muted); font-weight:400; }
 .scale { position:relative; width:120px; height:8px; margin-top:8px; border-radius:4px; background:linear-gradient(90deg,var(--line) 25%,var(--band) 25% 75%,var(--line) 75%); }
 .scale i { position:absolute; top:-3px; width:4px; height:14px; margin-left:-2px; border-radius:2px; background:currentColor; }
 footer { margin-top:40px; padding-top:16px; border-top:1px solid var(--line); font-size:.92rem; }
-@media (max-width:600px) { table { min-width:520px; } th, td { padding:10px 8px; } td.value { white-space:normal; } .scale { width:80px; } }
+@media (max-width:600px) { table { min-width:0; width:450px; table-layout:fixed; overflow-wrap:break-word; } th:nth-child(1) { width:120px; } th:nth-child(2) { width:96px; } th:nth-child(3) { width:110px; } th, td { padding:10px 8px; } td.value { white-space:normal; } .scale { width:80px; } }
 [hidden] { display:none !important; }
 </style>
 </head>
