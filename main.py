@@ -11,7 +11,8 @@ MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 DEFAULT_QUERY = "Summarise my Blood Test Report"
 DISCLAIMER = (
     "This is educational information, not a diagnosis. Results are compared only with the ranges "
-    "printed on your report. Discuss them with a doctor, and seek medical care promptly if you feel unwell."
+    "printed on your report. Urgent warnings cover only some tests, so a report without one is not proof that "
+    "all is well. Discuss your results with a doctor, and seek medical care promptly if you feel unwell."
 )
 
 app = FastAPI(title="Blood Test Report Analyser")
@@ -31,20 +32,27 @@ def describe_results(report: Report) -> str:
     return "\n".join(lines)
 
 
+def describe_urgent(report: Report) -> str:
+    return "\n".join(f"- {w.test}: {w.value} {w.unit}. {w.reason} {w.action}" for w in report.urgent) or "None"
+
+
 def run_crew(query: str, report: Report) -> dict[str, str]:
-    """Return every agent's answer, keyed by section."""
+    """Return each agent's answer, keyed by section."""
     from crewai import Crew, Process  # slow to import, so the API can start without it
 
     from agents import build_agents, build_llm
     from task import build_tasks
 
     agents = build_agents(build_llm())
+    if report.urgent:  # diet and exercise tips would distract from getting care
+        agents = {"explanation": agents["explanation"]}
     tasks = build_tasks(agents)
     crew = Crew(agents=list(agents.values()), tasks=list(tasks.values()), process=Process.sequential)
     output = crew.kickoff(inputs={
         "query": query,
         "patient": f"age {report.age or 'unknown'}, sex {report.sex or 'unknown'}",
         "results": describe_results(report),
+        "urgent": describe_urgent(report),
     })
     return {section: task.raw for section, task in zip(tasks, output.tasks_output)}
 

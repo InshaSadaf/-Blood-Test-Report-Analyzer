@@ -33,6 +33,10 @@ td.value { font-variant-numeric:tabular-nums; white-space:nowrap; font-weight:60
 small { display:block; color:var(--muted); font-weight:400; }
 .tag { font-weight:700; white-space:nowrap; }
 .high .tag, .abnormal .tag { color:var(--high); } .low .tag { color:var(--low); } .unknown .tag { color:var(--other); } .normal .tag { color:var(--muted); font-weight:400; }
+.urgent { margin:16px 0; padding:16px 20px; background:var(--card); border:2px solid var(--high); border-radius:10px; }
+.urgent.soon { border-color:var(--other); }
+.urgent h3 { margin:0 0 8px; font-size:1.1rem; color:var(--high); } .urgent.soon h3 { color:var(--other); }
+.urgent ul { margin:0 0 12px; padding-left:20px; } .urgent li { margin-bottom:6px; } .urgent p { margin:0; font-weight:600; }
 .scale { position:relative; width:120px; height:8px; margin-top:8px; border-radius:4px; background:linear-gradient(90deg,var(--line) 25%,var(--band) 25% 75%,var(--line) 75%); }
 .scale i { position:absolute; top:-3px; width:4px; height:14px; margin-left:-2px; border-radius:2px; background:currentColor; }
 footer { margin-top:40px; padding-top:16px; border-top:1px solid var(--line); font-size:.92rem; }
@@ -50,19 +54,21 @@ footer { margin-top:40px; padding-top:16px; border-top:1px solid var(--line); fo
     <div class="actions">
       <button id="sample" class="primary" disabled>Try the sample report</button>
       <button id="pick" disabled>Choose a PDF</button>
+      <button id="urgent-sample" disabled>Try an urgent example</button>
       <input id="file" type="file" accept="application/pdf,.pdf" hidden>
     </div>
     <p id="status" class="muted" role="status">Loading the analyzer. The first visit can take up to a minute.</p>
   </div>
 
   <section id="output" hidden>
+    <div id="urgent" role="alert"></div>
     <h2 id="headline" tabindex="-1"></h2>
     <p id="patient" class="muted"></p>
     <div id="tables"></div>
   </section>
 
   <footer class="muted">
-    <p><strong>Educational use only.</strong> This is not a diagnosis. Results are compared only with the ranges printed on the report. Discuss them with a doctor, and seek care promptly if you feel unwell.</p>
+    <p><strong>Educational use only.</strong> This is not a diagnosis. Results are compared with the ranges printed on the report. Urgent warnings use <a href="https://www.rcpath.org/asset/BB86B370-1545-4C5A-B5826A2C431934F5/">Royal College of Pathologists limits</a> and cover only some tests, so no warning does not mean all is well. Discuss your results with a doctor, and seek care promptly if you feel unwell.</p>
     <p>Tested with reports from Sterling Accuris and Dr Lal PathLabs. Scanned reports are not supported yet. The full app also adds AI explanations. <a href="https://github.com/InshaSadaf/-Blood-Test-Report-Analyzer">View the code on GitHub</a></p>
   </footer>
 </main>
@@ -76,7 +82,7 @@ function say(text, error = false) {
   $("status").textContent = text;
   $("status").className = error ? "error" : "muted";
 }
-function enable(on) { $("sample").disabled = $("pick").disabled = !on; }
+function enable(on) { for (const id of ["sample", "pick", "urgent-sample"]) $(id).disabled = !on; }
 function el(tag, text, cls) {
   const node = document.createElement(tag);
   if (text) node.textContent = text;   // report text is never treated as HTML
@@ -120,10 +126,29 @@ function table(title, results) {
   $("tables").append(el("h2", `${title} (${results.length})`), wrap);
 }
 
+function warn(title, warnings, cls) {
+  if (!warnings.length) return;
+  const box = el("div", "", `urgent ${cls}`), list = el("ul");
+  warnings.forEach((w) => {
+    const li = el("li");
+    li.append(el("strong", `${w.test}: ${w.value} ${w.unit}`.trim()), el("div", w.reason));
+    list.append(li);
+  });
+  box.append(el("h3", title), list, el("p", warnings[0].action));
+  $("urgent").append(box);
+}
+
 function show(report) {
   const of = (...s) => report.results.filter((r) => s.includes(r.status));
   const flagged = of("high", "low", "abnormal");
   $("tables").replaceChildren();
+  $("urgent").replaceChildren();
+  $("output").hidden = false;
+  warn("Get medical help now", report.urgent.filter((w) => w.level === "now"), "now");
+  warn("Contact a doctor within 24 hours", report.urgent.filter((w) => w.level !== "now"), "soon");
+  if (report.urgent_unchecked.length) {
+    $("urgent").append(el("p", `Not checked for urgent levels, because the result or unit was not recognised: ${report.urgent_unchecked.join(", ")}.`, "muted"));
+  }
   $("headline").textContent = flagged.length
     ? `${flagged.length} of ${report.results.length} results are outside the printed range`
     : `None of the ${report.results.length} results were flagged`;
@@ -131,7 +156,6 @@ function show(report) {
   table("Outside the range", flagged);
   table("Not assessed", of("unknown"));
   table("Within the range", of("normal"));
-  $("output").hidden = false;
   $("headline").focus({ preventScroll: true });
 }
 
@@ -162,13 +186,15 @@ worker.onerror = () => say("The analyzer could not load. Check your connection a
 
 $("pick").onclick = () => $("file").click();
 $("file").onchange = (e) => { open(e.target.files[0]); e.target.value = ""; };
-$("sample").onclick = async () => {
+async function example(file, name) {
   try {
-    const response = await fetch("../data/blood_test_report.pdf");
+    const response = await fetch("../data/" + file);
     if (!response.ok) throw new Error(response.status);
-    analyse(await response.arrayBuffer(), "the sample report");
+    analyse(await response.arrayBuffer(), name);
   } catch { say("The sample report could not be loaded.", true); }
-};
+}
+$("sample").onclick = () => example("blood_test_report.pdf", "the sample report");
+$("urgent-sample").onclick = () => example("urgent_example.pdf", "the made-up urgent example");
 addEventListener("dragover", (e) => { e.preventDefault(); $("drop").classList.add("over"); });
 addEventListener("dragleave", () => $("drop").classList.remove("over"));
 addEventListener("drop", (e) => { e.preventDefault(); $("drop").classList.remove("over"); open(e.dataTransfer.files[0]); });

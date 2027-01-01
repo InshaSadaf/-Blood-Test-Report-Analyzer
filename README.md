@@ -14,7 +14,8 @@ The demo runs the real parser in your browser, so your report never leaves your 
 
 1. `report_parser.py` reads each table cell by its position on the page, and rejects files that are not blood reports.
 2. `flagging.py` compares each value with the range printed on the report. If it cannot tell, the status is `unknown`, never a guess.
-3. Three CrewAI agents explain the results and suggest food and activity. They receive the results, age and sex, but not the patient's name, lab number or doctor.
+3. `urgent.py` checks for dangerous values, using limits from the [Royal College of Pathologists (G158, May 2026)](https://www.rcpath.org/asset/BB86B370-1545-4C5A-B5826A2C431934F5/).
+4. Three CrewAI agents explain the results and suggest food and activity. They receive the results, age and sex, but not the patient's name, lab number or doctor. If anything is urgent, food and activity advice is skipped.
 
 If the AI is unavailable or no key is set, you still get the flagged results.
 
@@ -40,7 +41,9 @@ Add your model and API key to `.env`, then open http://127.0.0.1:8000/docs to up
 |---|---|
 | `summary` | Number of results per status |
 | `results` | Each test's value, unit, range, page, and status: `normal`, `low`, `high`, `abnormal` or `unknown` |
-| `analysis` | `explanation`, `nutrition` and `exercise` text, or `null` if the AI failed |
+| `urgent` | Dangerous results, each with a `level` (`now` or `within_24_hours`), `reason` and `action` |
+| `urgent_unchecked` | Tests that could not be checked for urgent levels, such as when the unit is not recognised |
+| `analysis` | `explanation`, `nutrition` and `exercise` text (only `explanation` if anything is urgent), or `null` if the AI failed |
 | `warning` | Set when the AI explanation is unavailable |
 | `disclaimer` | Always included |
 
@@ -53,7 +56,7 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-The tests check both sample reports in `data/` and need no API key. `anonymized_report.pdf` keeps a real report's layout and results, with all identity details replaced.
+The tests check the sample reports in `data/` and need no API key. `anonymized_report.pdf` keeps a real report's layout and results, with all identity details replaced. `urgent_example.pdf` is entirely made up.
 
 ## Update the demo
 
@@ -66,6 +69,8 @@ git push origin HEAD:gh-pages
 ## Current limits
 
 - Tested on two lab layouts (Sterling Accuris and Dr Lal PathLabs). Other labs need a table with test, result, unit and range headings.
+- Urgent warnings cover about 25 common tests and are written for adults, with child limits for only four of them. No warning does not mean a report is safe.
+- Calcium is checked as printed, without adjusting for albumin.
 - Scanned or photographed reports are not supported.
 - Ranges are the ones printed on the report; related results are not yet interpreted together in code.
 

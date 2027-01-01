@@ -64,3 +64,12 @@ def test_rejects_other_files_without_calling_the_ai(monkeypatch, data, message):
 def test_rejects_large_files(monkeypatch):
     monkeypatch.setattr(main, "MAX_UPLOAD_BYTES", 10)
     assert post(REPORT).status_code == 413
+
+
+def test_urgent_results_are_returned_even_if_the_ai_fails(monkeypatch):
+    def fail(query, report):
+        raise RuntimeError
+    monkeypatch.setattr(main, "run_crew", fail)
+    body = post((ROOT / "data/urgent_example.pdf").read_bytes()).json()
+    assert [w["level"] for w in body["urgent"]] == ["now"] * 4 + ["within_24_hours"]
+    assert all(w["reason"] and w["action"] for w in body["urgent"]) and body["analysis"] is None
