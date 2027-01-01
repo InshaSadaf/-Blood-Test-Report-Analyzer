@@ -5,6 +5,8 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 
 from report_parser import Report, ReportError, parse_report
 
+# Set up before CrewAI loads: it hides console output that mentions "litellm", including AI errors.
+logging.basicConfig(level=logging.WARNING)
 logger = logging.getLogger(__name__)
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
