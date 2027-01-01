@@ -1,81 +1,93 @@
-from fastapi import FastAPI, File, UploadFile, Form, HTTPException
-import os
-import uuid
-import asyncio
+import logging
+from collections import Counter
 
-from crewai import Crew, Process
-from agents import doctor, verifier, nutritionist, exercise_specialist
-from task import help_patients,nutrition_analysis, exercise_planning, verification
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+
+from report_parser import Report, ReportError, parse_report
+
+logger = logging.getLogger(__name__)
+
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+DEFAULT_QUERY = "Summarise my Blood Test Report"
+DISCLAIMER = (
+    "This is educational information, not a diagnosis. Results are compared only with the ranges "
+    "printed on your report. Discuss them with a doctor, and seek medical care promptly if you feel unwell."
+)
 
 app = FastAPI(title="Blood Test Report Analyser")
 
-def run_crew(query: str, file_path: str):
-    """Run the whole crew with proper context """
-    medical_crew = Crew(
-        agents=[doctor, verifier, nutritionist, exercise_specialist],
-        tasks=[ help_patients, verification, nutrition_analysis, exercise_planning],
-        process=Process.sequential,
-    )
-    context = {
+
+def describe_results(report: Report) -> str:
+    """The only report content sent to the AI: no name, lab number or doctor."""
+    lines = []
+    for r in report.results:
+        line = f"- {r.name}: {r.value} {r.unit}".rstrip()
+        if r.specimen:
+            line += f" [{r.specimen}]"
+        line += f" | range: {'; '.join(r.reference) or 'none printed'} | status: {r.status}"
+        if r.category:
+            line += f" ({r.category})"
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def run_crew(query: str, report: Report) -> dict[str, str]:
+    """Return every agent's answer, keyed by section."""
+    from crewai import Crew, Process  # slow to import, so the API can start without it
+
+    from agents import build_agents, build_llm
+    from task import build_tasks
+
+    agents = build_agents(build_llm())
+    tasks = build_tasks(agents)
+    crew = Crew(agents=list(agents.values()), tasks=list(tasks.values()), process=Process.sequential)
+    output = crew.kickoff(inputs={
         "query": query,
-        "path": file_path  
-    }
-    result = medical_crew.kickoff(context)
-    return result
+        "patient": f"age {report.age or 'unknown'}, sex {report.sex or 'unknown'}",
+        "results": describe_results(report),
+    })
+    return {section: task.raw for section, task in zip(tasks, output.tasks_output)}
+
 
 @app.get("/")
-async def root():
+def root():
     """Health check endpoint"""
     return {"message": "Blood Test Report Analyser API is running"}
 
+
+# A plain "def" endpoint runs in a worker thread, so a slow analysis does not block other requests.
 @app.post("/analyze")
-async def analyze_blood_report(
-    file: UploadFile = File(...),
-    query: str = Form(default="Summarise my Blood Test Report")
-):
-    """Analyze blood test report and provide comprehensive health recommendations"""
-    
-    # Generate unique filename to avoid conflicts
-    file_id = str(uuid.uuid4())
-    file_path = f"data/blood_test_report_{file_id}.pdf"
-    
+def analyze_blood_report(file: UploadFile = File(...), query: str = Form(default=DEFAULT_QUERY)):
+    """Extract and flag results in code, then ask the AI to explain them."""
+    data = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="The file is larger than 20 MB.")
     try:
-        # Ensure data directory exists
-        os.makedirs("data", exist_ok=True)
-        
-        # Save uploaded file
-        with open(file_path, "wb") as f:
-            content = await file.read()
-            f.write(content)
-        
-        # Validate query
-        if query=="" or query is None:
-            query = "Summarise my Blood Test Report"
-            
-        # Process the blood report with all specialists
-        response = run_crew(query=query.strip(), file_path=file_path)
-        output_filename = f"outputs/report_summary_{file_id}.txt"
-        with open(output_filename, "w", encoding="utf-8") as out_file:
-            out_file.write(str(response))
-        
-        return {
-            "status": "success",
-            "query": query,
-            "analysis": str(response),
-            "file_processed": file.filename
-        }
-        
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error processing blood report: {str(e)}")
-    
-    finally:
-        # Clean up uploaded file
-        if os.path.exists(file_path):
-            try:
-                os.remove(file_path)
-            except:
-                pass  # Ignore cleanup errors
+        report = parse_report(data)
+    except ReportError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+    query = query.strip() or DEFAULT_QUERY
+    analysis, warning = None, None
+    try:
+        analysis = run_crew(query, report)
+    except Exception:
+        # The flagged results are still correct and useful without the AI explanation.
+        logger.exception("AI explanation failed")
+        warning = "The AI explanation is unavailable right now. The results below are unaffected."
+
+    return {
+        "status": "success",
+        "query": query,
+        "file_processed": file.filename,
+        "summary": Counter(r.status for r in report.results),
+        **report.to_dict(),
+        "analysis": analysis,
+        "warning": warning,
+        "disclaimer": DISCLAIMER,
+    }
+
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)

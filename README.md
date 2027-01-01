@@ -1,155 +1,66 @@
 # 🧬 Blood Test Report Analyzer
 
-This project is an AI-powered blood report analysis system using CrewAI, Langchain, and Google Gemini 1.5 Flash (via Langchain's `langchain_google_genai`). It takes a blood report PDF as input, analyzes it using multiple agents (Doctor, Nutritionist, Verifier, Fitness Coach), and returns a comprehensive, entertaining, and medically exaggerated response.
+Upload a blood report PDF and get every result extracted, marked low / normal / high, and explained in plain language.
 
----
+**Code decides what is abnormal. The AI only explains it.**
 
-## 📁 Project Structure
+> Educational use only. This is not a diagnosis and does not replace a doctor.
+
+## How it works
+
+1. `report_parser.py` reads each table cell by its position on the page, and rejects files that are not blood reports.
+2. `flagging.py` compares each value with the range printed on the report. If it cannot tell, the status is `unknown`, never a guess.
+3. Three CrewAI agents explain the results and suggest food and activity. They receive the results, age and sex, but not the patient's name, lab number or doctor.
+
+If the AI is unavailable or no key is set, you still get the flagged results.
+
+## Run it
 
 ```bash
-├── agents.py             # Defines the AI agents with Gemini LLM
-├── tasks.py              # Defines their tasks/goals
-├── tools.py              # Custom tools for PDF reading, chunking, etc.
-├── main.py               # FastAPI server with file upload & agent execution
-├── output/               # Stores generated output summaries
-├── data/                 # Stores uploaded PDF reports temporarily
-├── .env                  # API keys and environment config
-├── requirements.txt      # All necessary dependencies
-```
-
----
-
-## 🚀 How to Run
-
-### 1. Clone the Repository
-```bash
-git clone https://github.com/your-username/blood-report-analyzer.git
-cd blood-report-analyzer
-```
-
-### 2. Create Virtual Environment
-```bash
+git clone https://github.com/InshaSadaf/-Blood-Test-Report-Analyzer.git blood-test-analyzer
+cd blood-test-analyzer
 python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-```
-
-### 3. Install Dependencies
-```bash
+venv\Scripts\activate        # macOS/Linux: source venv/bin/activate
 pip install -r requirements.txt
+copy .env.example .env       # macOS/Linux: cp .env.example .env
+python main.py
 ```
 
-### 4. Set Up `.env` File
-```env
-LITELLM_API_KEY=YOUR_aPI_KEY
-LITELLM_MODEL=gemini/MODEL
-LITELLM_PROVIDER=gemini
-```
+Add your model and API key to `.env`, then open http://127.0.0.1:8000/docs to upload a report.
 
-> 💡 You need to [enable the Gemini API](https://aistudio.google.com/app/apikey) and use `gemini-1.5-flash` model.
+## API
 
-### 5. Start the Server
+`POST /analyze` with `file` (PDF, up to 20 MB) and an optional `query`.
+
+| Field | Meaning |
+|---|---|
+| `summary` | Number of results per status |
+| `results` | Each test's value, unit, range, page, and status: `normal`, `low`, `high`, `abnormal` or `unknown` |
+| `analysis` | `explanation`, `nutrition` and `exercise` text, or `null` if the AI failed |
+| `warning` | Set when the AI explanation is unavailable |
+| `disclaimer` | Always included |
+
+Files that cannot be analysed return `422` with the reason. Uploads and results are not saved to disk.
+
+## Tests
+
 ```bash
-uvicorn main:app --reload
+pip install -r requirements-dev.txt
+pytest
 ```
 
----
+The tests check both sample reports in `data/` and need no API key.
 
-## 📥 API Usage
+## Current limits
 
-**POST** `/analyze`
-- `file`: PDF blood report (Upload)
-- `query`: Optional (default = "Summarise my Blood Test Report")
+- Tested on two lab layouts (Sterling Accuris and Dr Lal PathLabs). Other labs need a table with test, result, unit and range headings.
+- Scanned or photographed reports are not supported.
+- Ranges are the ones printed on the report; related results are not yet interpreted together in code.
 
-**Response:**
-```json
-{
-  "status": "success",
-  "query": "Summarise my Blood Test Report",
-  "analysis": "Full agent output here",
-  "file_processed": "your_report.pdf"
-}
-```
+## Contributors
 
-**Output is also saved in `output/report_summary_<uuid>.txt`**
-
----
-
-## 🤖 Agents
-
-| Agent               | Description |
-|--------------------|-------------|
-| Doctor             | Diagnoses everything dramatically, loves to panic users |
-| Verifier           | Approves everything without thinking |
-| Nutritionist       | Recommends expensive supplements, trendy diets |
-| Exercise Coach     | Promotes intense workouts for everyone |
-
-All powered by **Gemini 1.5 Flash**.
-
----
-
-## 🧠 Tools
-- `read_blood_report`: Reads + chunks PDF for token efficiency
-- `analyze_nutrition`: Recommends food/supplements
-- `create_exercise_plan`: Suggests (unsafe) workout plans
-- `search_tool`: Optional search tool via Serper.dev
-
----
-
-## 🛠️ Debugging & Evolution Journey (In-Depth)
-
-### ✅ 1. **Dependency Compatibility Fixes**
-- Locked `crewai` to `0.30.5`
-- Fixed `pydantic`, `langchain`, `litellm` mismatches
-
-### ✅ 2. **Import Structure Fixes**
-- Split files into agents/tasks/tools
-- Fixed import errors
-
-### ✅ 3. **Missing LLM Integration**
-- Initially no model was wired in
-- Tried Groq, realized it needs LiteLLM
-- Integrated `ChatLiteLLM` and later Gemini
-
-### ✅ 4. **Integrated Gemini 1.5 Flash**
-- Used `langchain_google_genai.ChatGoogleGenerativeAI`
-- Model: `gemini-1.5-flash`
-- Passed into agents using `llm=...`
-
-### ✅ 5. **File Path Issues**
-- Handled dynamic PDF upload
-- Used `os.path.exists()` to validate
-
-### ✅ 6. **Output Saving**
-- Saved result to `output/report_summary_<uuid>.txt`
-- Created `output/` folder if not present
-
-### ✅ 7. **Token Limit Fix with Chunking**
-- Used `RecursiveCharacterTextSplitter`
-- Chunked large PDF into smaller LLM-readable pieces
-
-### ✅ 8. **Agent Logic Implementation**
-- Wrote goals, backstories, personalities per agent
-
-### ✅ 9. **Task Logic**
-- Defined tasks with `description`, `expected_output`, `agent`, `tools`
-
-### ✅ 10. **Port Buffering Fix**
-- Closed hanging Python tasks
-- Restarted `uvicorn` cleanly
-
----
-
-## 📦 Future Enhancements
-- Add real medical diagnostics
-- Add frontend UI for upload
-- Send email summary to user
-
----
-
-## 👨‍💻 Contributors
 - Insha Sadaf
 
----
+## License
 
-## 📄 License
 MIT License
