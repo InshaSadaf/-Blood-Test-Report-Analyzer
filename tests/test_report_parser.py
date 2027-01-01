@@ -6,8 +6,8 @@ from report_parser import ReportError, parse_report
 
 
 @pytest.fixture(scope="module")
-def sterling():
-    return parse_report((ROOT / "data/sterling-accuris-pathology-sample-report-unlocked.pdf").read_bytes())
+def anonymized():
+    return parse_report((ROOT / "data/anonymized_report.pdf").read_bytes())
 
 
 @pytest.fixture(scope="module")
@@ -19,9 +19,9 @@ def flagged(report):
     return {r.name: (r.value, r.status) for r in report.results if r.status not in ("normal", "unknown")}
 
 
-def test_sterling(sterling):
-    assert (sterling.age, sterling.sex, len(sterling.results)) == (41, "male", 90)
-    assert flagged(sterling) == {
+def test_anonymized(anonymized):
+    assert (anonymized.age, anonymized.sex, len(anonymized.results)) == (41, "male", 90)
+    assert flagged(anonymized) == {
         "WBC Count": ("10570", "high"), "Neutrophils (absolute)": ("7716", "high"),
         "Lymphocytes": ("19", "low"), "MPV": ("14.00", "high"), "Triglyceride": ("168.0", "high"),
         "Direct LDL": ("100.39", "high"), "Fasting Blood Sugar": ("141.0", "high"),
@@ -46,9 +46,9 @@ def test_units_do_not_leak_into_values(lal):
     assert (rbc.value, rbc.unit, rbc.reference) == ("4.50", "mill/mm3", ["4.50 - 5.50"])
 
 
-def test_no_signatures_or_names_in_results(sterling, lal):
-    text = str(sterling.results + lal.results)
-    for word in ("Dr.", "Pathology", "Svetka", "Sompura", "DUMMY", "439854467"):
+def test_no_signatures_or_names_in_results(anonymized, lal):
+    text = str(anonymized.results + lal.results)
+    for word in ("Dr.", "Pathology", "SAMPLE PATIENT", "Sample Patient", "Example", "000000000", "DUMMY", "439854467"):
         assert word not in text
 
 

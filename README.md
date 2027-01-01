@@ -53,7 +53,7 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-The tests check both sample reports in `data/` and need no API key.
+The tests check both sample reports in `data/` and need no API key. `anonymized_report.pdf` keeps a real report's layout and results, with all identity details replaced.
 
 ## Update the demo
 
